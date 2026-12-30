@@ -1,4 +1,3 @@
-
 # PES 2021 Online Server – Windows 11 (WSL2 + Radmin VPN)
 
 This guide walks you through hosting your own **PES 2021 Online Server** on **Windows 11** using **Ubuntu (WSL2)** and **Radmin VPN**, with server files and player data stored inside a Windows folder.
@@ -104,7 +103,7 @@ wsl -d Ubuntu -e bash -c "$HOME/.local/share/pes2021-server/pes2021-server stop;
 pause
 ```
 
-**Note:** `cd /d "%~dp0"` sets the Windows working directory to the folder containing the `.bat` file. This alone does not guarantee that WSL stores its database or identity files there; that depends on the server application's data-directory configuration.
+**Note:** `cd /d "%~dp0"` sets the working directory to the folder containing the `.bat` file so `identity.key` and the server database stay in that Windows folder. Always launch the `.bat` from the same folder so your server identity does not change.
 
 ### 3. Save the Launcher
 
@@ -237,12 +236,10 @@ If it doesn't work:
 
 ### 4. Player Data or Database Isn't Saving
 
-- Check that the server's data directory exists.
-- Verify that the Windows folder is writable if using it for persistent storage.
+- Keep `Start PES 2021 Server.bat` in the same folder (`C:\PES2021-Server`) so `cd /d "%~dp0"` always points WSL2 to the same `identity.key` and database files.
+- If you move the `.bat` file to a new folder, a new `identity.key` will be created and everyone will need to re-download `dinput8.dll`.
 - Avoid deleting or moving `identity.key` and database files while the server is running.
 - Back up your server data regularly.
-
-**Important:** The launcher's working-directory command does not automatically relocate the server's data directory. Configure the application's data path separately if you want all data stored in `C:\PES2021-Server`.
 
 ### 5. Radmin VPN Connection Problems
 
@@ -257,6 +254,36 @@ If it doesn't work:
 - Try downloading the mod using `localhost:8080` on the host PC.
 - Check whether the browser is blocking the download.
 - Ensure `dinput8.dll` is placed next to `PES2021.exe`, not inside another folder.
+
+### 7. Admin Panel Says: "PES 2021 isn't on this computer (its data is needed to edit it)"
+
+Because the server runs inside Ubuntu WSL2, it searches Steam's `libraryfolders.vdf` for `PES2021.exe`, `Data/dt10_x64.cpk`, and `download/dt80_100E_x64.cpk` instead of scanning your Windows drives directly.
+
+To enable the **Game data** editor on Windows:
+
+1. Open **Ubuntu** and create a symlink pointing the Linux Steam folder to your Windows PES 2021 installation folder (adjust `/mnt/g/Games/eFootball PES 2021` to match your actual Windows drive and game path):
+
+   ```bash
+   mkdir -p ~/.local/share/Steam/steamapps/common
+   ln -s "/mnt/g/Games/eFootball PES 2021" "$HOME/.local/share/Steam/steamapps/common/eFootball PES 2021"
+   ```
+
+2. Create a `libraryfolders.vdf` file so the server recognizes that Steam library path:
+
+   ```bash
+   cat << 'EOF' > ~/.local/share/Steam/steamapps/libraryfolders.vdf
+   "libraryfolders"
+   {
+   	"0"
+   	{
+   		"path"		"$HOME/.local/share/Steam"
+   	}
+   }
+   EOF
+   sed -i "s|\$HOME|$HOME|g" ~/.local/share/Steam/steamapps/libraryfolders.vdf
+   ```
+
+3. Open `http://localhost:8080/admin` → **Game data** and click **Try again**.
 
 ---
 
@@ -277,14 +304,3 @@ This README is an independent installation and configuration guide explaining ho
 
 All original source code, software, and contributions remain the property of their respective authors and contributors.
 
-Thank you to the original developer and everyone who has contributed to making online PES 2021 gameplay possible!
-
-### Disclaimer
-
-This is an unofficial community guide and is not affiliated with, endorsed by, or sponsored by Konami. PES and eFootball are trademarks of their respective owners.
-
----
-
-**Original Project:** https://github.com/AzrakHQ/pes2021-online-server
-
-**Guide:** Windows 11 + Ubuntu (WSL2) + Radmin VPN
