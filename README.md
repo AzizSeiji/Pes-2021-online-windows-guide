@@ -1,47 +1,19 @@
-
 # PES 2021 Online Server – Windows 11 (WSL2 + Radmin VPN)
 
-Host your own **PES 2021 Online Server** on Windows 11 using Ubuntu (WSL2) and Radmin VPN.
-
-This guide explains how to install the server, configure networking, keep server data inside a dedicated Windows folder, and play online with friends over a private Radmin VPN network.
-
-> **Note:** This is an independent Windows/WSL2 installation guide for the original Linux server project.
+This guide walks you through hosting your own **PES 2021 Online Server** on **Windows 11** using **Ubuntu (WSL2)** and **Radmin VPN**, with server files and player data stored inside a Windows folder.
 
 ## Table of Contents
 
-- [Requirements](#requirements)
-- [Part 1: Install Ubuntu and the Server](#part-1-install-ubuntu-and-the-server)
-- [Part 2: Configure Radmin VPN and Windows Firewall](#part-2-configure-radmin-vpn-and-windows-firewall)
-- [Part 3: Configure Server Storage and Create a Launcher](#part-3-configure-server-storage-and-create-a-launcher)
-- [Part 4: Download the Mod and Play](#part-4-download-the-mod-and-play)
-- [Part 5: Backup and Restore](#part-5-backup-and-restore)
+- [Part 1: Install Ubuntu (WSL2) & the Server](#part-1-install-ubuntu-wsl2--the-server)
+- [Part 2: Configure Windows Networking & Firewall](#part-2-configure-windows-networking--firewall-for-radmin-vpn)
+- [Part 3: Create a One-Click Launcher](#part-3-create-a-one-click-bat-launcher)
+- [Part 4: Download the Mod & Play](#part-4-download-the-mod--play)
 - [Troubleshooting](#troubleshooting)
-- [Security and Privacy](#security-and-privacy)
-- [Credits and Acknowledgements](#credits-and-acknowledgements)
-- [Disclaimer](#disclaimer)
+- [Credits & Acknowledgements](#credits--acknowledgements)
 
 ---
 
-## Requirements
-
-Before starting, make sure you have:
-
-- Windows 11 (64-bit).
-- An internet connection.
-- Ubuntu installed through WSL2.
-- Radmin VPN installed on the host PC and all participating PCs.
-- A legitimate PC copy of eFootball PES 2021.
-- Administrator access to Windows for firewall configuration.
-
-**Software downloads:**
-
-- [Ubuntu / WSL2](https://learn.microsoft.com/en-us/windows/wsl/install)
-- [Radmin VPN](https://www.radmin-vpn.com/)
-- [PES 2021 Online Server – Original Repository](https://github.com/AzrakHQ/pes2021-online-server)
-
----
-
-## Part 1: Install Ubuntu and the Server
+## Part 1: Install Ubuntu (WSL2) & the Server
 
 ### 1. Install Ubuntu on Windows
 
@@ -56,236 +28,116 @@ Before starting, make sure you have:
 4. Open **Ubuntu** from the Start menu.
 5. Create your Linux username and password.
 
-### 2. Verify WSL2
+### 2. Install the PES 2021 Server
 
-Inside PowerShell, run:
-
-```powershell
-wsl --list --verbose
-```
-
-Make sure Ubuntu is using WSL version 2.
-
-If it shows version 1, run:
-
-```powershell
-wsl --set-version Ubuntu 2
-```
-
-### 3. Install the PES 2021 Server
-
-Open the Ubuntu terminal and run:
+Inside the Ubuntu terminal, paste and run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AzrakHQ/pes2021-online-server/main/run.sh | sh
 ```
 
-This downloads and installs the original server application.
+Once installation finishes, stop the default background service so you can run the server with your Radmin VPN IP:
 
-The server normally installs as a background service and starts automatically.
-
-**Important:** We will configure a dedicated Windows data directory in Part 3. If you have already installed the server using its default data directory, your existing database and identity will not automatically move to the new directory.
+```bash
+~/.local/share/pes2021-server/pes2021-server stop
+```
 
 ---
 
-## Part 2: Configure Radmin VPN and Windows Firewall
+## Part 2: Configure Windows Networking & Firewall for Radmin VPN
 
 ### 1. Set Up Radmin VPN
 
-1. Install and open Radmin VPN.
-2. Create a new network or join an existing network.
-3. Share the network name and password with your friends.
-4. Make sure everyone is connected to the same network.
-5. Copy the host PC's Radmin VPN IP address.
+1. Open **Radmin VPN**.
+2. Create a new network or join an existing one.
+3. Copy your **Radmin VPN IP address** (for example, `26.x.x.x`).
 
-Example:
+### 2. Enable WSL2 Mirrored Networking & Open Firewall Ports
 
-```text
-26.x.x.x
-```
-
-You will use this address when configuring the server.
-
-### 2. Enable WSL2 Mirrored Networking
-
-Open **PowerShell as Administrator** and execute:
+Open **PowerShell as Administrator** and run the following commands:
 
 ```powershell
-# Enable WSL2 mirrored networking
+# 1. Enable Mirrored Networking & Loopback Hairpinning for WSL2
 Set-Content -Path "$env:USERPROFILE\.wslconfig" -Value "[wsl2]`nnetworkingMode=mirrored`n`n[experimental]`nhostAddressLoopback=true" -Encoding ASCII
 
-# Allow inbound connections to WSL2
+# 2. Allow WSL2 inbound connections
 Set-NetFirewallHyperVVMSetting -Name '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -DefaultInboundAction Allow
-```
 
-### 3. Open the Required Windows Firewall Ports
+# 3. Open PES 2021 Server ports in Windows Defender Firewall
+New-NetFirewallRule -DisplayName "PES 2021 Server TCP" -Direction Inbound -LocalPort 80,8080,10000,5349 -Protocol TCP -Action Allow
 
-Run the following commands in the same elevated PowerShell window:
-
-**TCP ports:**
-
-```powershell
-New-NetFirewallRule -DisplayName "PES 2021 Server TCP" -Direction Inbound -LocalPort 80,443,8080,10000,5349 -Protocol TCP -Action Allow
-```
-
-**UDP ports:**
-
-```powershell
 New-NetFirewallRule -DisplayName "PES 2021 Server UDP" -Direction Inbound -LocalPort 3478,5350,7600,49160-49179 -Protocol UDP -Action Allow
-```
 
-These ports cover the server's web interface, game connections, STUN, and built-in TURN relay.
-
-### 4. Restart WSL2
-
-Apply the networking changes:
-
-```powershell
+# 4. Restart WSL2 to apply network settings
 wsl --shutdown
 ```
 
-Open Ubuntu again when the command finishes.
-
 ---
 
-## Part 3: Configure Server Storage and Create a Launcher
-
-This section configures the server to store its identity, database, configuration, logs, and backups inside a dedicated Windows folder.
+## Part 3: Create a One-Click `.bat` Launcher
 
 ### 1. Create a Dedicated Server Folder
 
-Create the following folder on Windows:
+Create a folder on Windows, for example:
 
 ```text
 C:\PES2021-Server
 ```
 
-WSL2 can access this folder using:
+This folder will be used to keep your `identity.key` and player database in one place.
 
-```text
-/mnt/c/PES2021-Server
-```
+### 2. Create the Launcher
 
-### 2. Configure the Server Data Directory
-
-Open Ubuntu and execute the following command.
-
-Replace `26.x.x.x` with your actual Radmin VPN IP address.
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/AzrakHQ/pes2021-online-server/main/run.sh | PUBLIC_IP=26.x.x.x sh -s -- --data /mnt/c/PES2021-Server
-```
-
-This configures:
-
-- **Server identity:** Stored in the dedicated data directory.
-- **Player database:** Stored in the same directory.
-- **Server configuration:** Stored in the same directory.
-- **Backups:** Stored in the same directory.
-- **Server logs:** Stored in the same directory.
-
-The `--data` option configures the actual application data directory, rather than simply changing the working directory.
-
-`PUBLIC_IP` tells the server which address to advertise to players.
-
-**Important:** Run this configuration once. Subsequent launches should use the launcher below rather than reinstalling the server.
-
-If you previously installed the server using its default data directory, this configuration creates a separate data directory. Back up your old data before switching.
-
-### 3. Create a One-Click Launcher
-
-Inside `C:\PES2021-Server`:
+Inside that folder:
 
 1. Right-click → **New** → **Text Document**.
-2. Open the document.
-3. Paste the following code:
+2. Open the text document.
+3. Paste the following code.
+4. Replace `26.x.x.x` with your own Radmin VPN IP address.
 
 ```bat
 @echo off
-title PES 2021 Online Server - Radmin VPN
-
-echo ==========================================
-echo       PES 2021 ONLINE SERVER
-echo ==========================================
-echo.
-echo Starting server console...
-echo.
-
-wsl -d Ubuntu -e bash -lc "pes2021-server"
-
-echo.
-echo Server console closed.
+title PES 2021 Server (Radmin VPN)
+cd /d "%~dp0"
+wsl -d Ubuntu -e bash -c "$HOME/.local/share/pes2021-server/pes2021-server stop; pkill -x pes2021-server; exec $HOME/.local/share/pes2021-server/pes2021-server serve --host 0.0.0.0 --public-ip 26.x.x.x"
 pause
 ```
 
-### 4. Save the Launcher
+**Note:** `cd /d "%~dp0"` sets the working directory to the folder containing the `.bat` file so `identity.key` and the server database stay in that Windows folder. Always launch the `.bat` from the same folder so your server identity does not change.
+
+### 3. Save the Launcher
 
 1. Click **File → Save As**.
-2. Set Save as type to **All Files (*.*)**.
-3. Save it as:
+2. Set **Save as type** to `All Files (*.*)`.
+3. Save the file as:
 
-```text
-Start PES 2021 Server.bat
-```
+   ```text
+   Start PES 2021 Server.bat
+   ```
 
-Your folder should now look like this:
+### 4. Start the Server
 
-```text
-C:\PES2021-Server\
-    Start PES 2021 Server.bat
-    admin_password
-    identity.key
-    server.log
-    ...
-```
+Double-click `Start PES 2021 Server.bat` to start your server.
 
-The exact files and subdirectories are created by the server. The launcher itself does not create or relocate them.
-
-### 5. Start the Server
-
-Double-click:
-
-```text
-Start PES 2021 Server.bat
-```
-
-This opens the server's live console.
-
-The installed server runs as a background service. Closing the console viewer does not necessarily stop the server.
-
-To stop the server, run inside Ubuntu:
-
-```bash
-pes2021-server stop
-```
-
-To view the live console again:
-
-```bash
-pes2021-server
-```
+**Keep the terminal window open while playing.**
 
 ---
 
-## Part 4: Download the Mod and Play
+## Part 4: Download the Mod & Play
 
 ### 1. Open Your Server's Radmin Page
 
-Open your browser and enter:
+Open your browser and enter your own Radmin VPN IP:
 
 ```text
 http://26.x.x.x:8080
 ```
 
-Replace `26.x.x.x` with the host's actual Radmin VPN IP address.
+Replace `26.x.x.x` with your actual Radmin VPN IP address.
 
 ### 2. Download the Mod
 
-Click:
-
-**Download the mod**
-
-The server will provide the customized `dinput8.dll` file.
+Click **Download the mod** to download `dinput8.dll`.
 
 ### 3. Install the Mod
 
@@ -295,30 +147,15 @@ Place `dinput8.dll` directly inside your PES 2021 installation folder, next to:
 PES2021.exe
 ```
 
-Make sure the file is named exactly:
-
-```text
-dinput8.dll
-```
-
-Do not rename it or place it inside another folder.
-
 ### 4. Share the Mod With Friends
 
-Share your server's Radmin address:
+Share your server's Radmin address with everyone in your Radmin VPN network:
 
 ```text
 http://26.x.x.x:8080
 ```
 
-Your friends must:
-
-1. Join the same Radmin VPN network.
-2. Open the server address in their browsers.
-3. Download `dinput8.dll`.
-4. Place it next to their own `PES2021.exe`.
-
-**Important:** Each server provides its own customized mod file. Players should download the file from the server they intend to join.
+Your friends can download `dinput8.dll` from your server and place it next to their own `PES2021.exe`.
 
 ### 5. Manage Your Server
 
@@ -328,22 +165,12 @@ Open the administration panel:
 http://localhost:8080/admin
 ```
 
-The admin panel provides access to:
+From there, you can manage:
 
-- Online players.
-- Live matches.
-- Match history and results.
-- Leagues and seasons.
-- Friendly Match Lobbies.
-- Online tournaments and cups.
-- Match replays.
-- Player management.
-- Server backups.
-- Server updates.
-- Game data and Live Updates.
-- Optional Discord notifications.
-
-The admin panel requires authentication.
+- Online players
+- Match history
+- Leagues and cups
+- Server backups
 
 ### 6. Start Playing
 
@@ -351,66 +178,7 @@ The admin panel requires authentication.
 2. Select **eFootball**.
 3. Select **Quick Match** or **Friendly Match Lobby**.
 4. Enter your player name when prompted.
-5. Invite your friends and start playing!
-
----
-
-## Part 5: Backup and Restore
-
-Your server data contains important information, including player profiles, match results, and server identity.
-
-It is recommended to keep an additional backup outside the server folder.
-
-### 1. Automatic Backups
-
-The server supports automatic daily database backups and keeps the latest seven backups by default.
-
-### 2. Create a Manual Backup
-
-1. Open:
-
-   ```text
-   http://localhost:8080/admin
-   ```
-
-2. Navigate to:
-
-   **Server → Backups**
-
-3. Create a backup.
-4. Download a copy and store it somewhere safe.
-
-### 3. Back Up the Entire Server
-
-For additional protection, stop the server first:
-
-```bash
-pes2021-server stop
-```
-
-Then copy:
-
-```text
-C:\PES2021-Server
-```
-
-to another drive or backup location.
-
-This protects your server identity, player data, configuration, and other files.
-
-### 4. Restore Your Server
-
-1. Stop the server.
-2. Restore your saved data directory.
-3. Make sure the restored folder is still located at:
-
-   ```text
-   C:\PES2021-Server
-   ```
-
-4. Start the server again.
-
-**Never replace or delete your `identity.key` unless you intentionally want to establish a different server identity.**
+5. Enjoy playing with your friends!
 
 ---
 
@@ -421,39 +189,35 @@ This protects your server identity, player data, configuration, and other files.
 Try the following:
 
 - Make sure Ubuntu is installed correctly.
-- Verify that WSL2 is running.
-- Check whether the server executable exists:
-
-  ```bash
-  ls -l ~/.local/share/pes2021-server/
-  ```
-
-- Check whether the server service is running:
-
-  ```bash
-  pes2021-server
-  ```
-
+- Verify that the server installation completed successfully.
 - Restart WSL2:
 
   ```powershell
   wsl --shutdown
   ```
 
-- Open Ubuntu again and try starting the server.
+- Open Ubuntu again and check whether the server executable exists:
 
-If the installation is damaged, the original installation command can be run again to repair or update it.
+  ```bash
+  ls -l ~/.local/share/pes2021-server/
+  ```
+
+- Check whether another server process is already running:
+
+  ```bash
+  pgrep -a pes2021-server
+  ```
 
 ### 2. Friends Cannot Connect to the Server
 
 Check the following:
 
 - Everyone must be connected to the same Radmin VPN network.
-- Verify that the host's Radmin IP address is correct.
-- Make sure Windows Firewall allows the required TCP and UDP ports.
+- Verify that your Radmin VPN IP is correct.
+- Make sure Windows Defender Firewall allows the required TCP and UDP ports.
 - Confirm that WSL2 mirrored networking is enabled.
 - Restart WSL2 after changing network settings.
-- Verify that the server is running.
+- Check that the server is listening on the expected network interfaces.
 
 ### 3. Cannot Access the Server Webpage
 
@@ -466,164 +230,77 @@ http://localhost:8080
 If it doesn't work:
 
 - Verify that the server is running.
-- Check whether port 8080 is already being used.
-- Check the server console for errors.
-- Confirm that the Windows firewall rules were created successfully.
+- Check whether port 8080 is already being used by another application.
+- Check the server terminal for errors.
+- Confirm that the firewall rules were created successfully.
 
 ### 4. Player Data or Database Isn't Saving
 
-- Verify that the server data directory exists.
-- Make sure the directory is writable.
-- Keep the server data directory at its configured location.
-- Avoid deleting or moving `identity.key` while the server is running.
-- Back up the entire server directory regularly.
-
-**Important:** Moving the launcher does not move the server database or change its identity. The configured `--data` directory determines where the application stores its data.
+- Keep `Start PES 2021 Server.bat` in the same folder (`C:\PES2021-Server`) so `cd /d "%~dp0"` always points WSL2 to the same `identity.key` and database files.
+- If you move the `.bat` file to a new folder, a new `identity.key` will be created and everyone will need to re-download `dinput8.dll`.
+- Avoid deleting or moving `identity.key` and database files while the server is running.
+- Back up your server data regularly.
 
 ### 5. Radmin VPN Connection Problems
 
-- Ensure everyone is connected to the same network.
-- Verify that the host's Radmin IP address hasn't changed.
+- Ensure Radmin VPN shows that you are connected to the same network as your friends.
+- Verify that your Radmin IP address hasn't changed.
 - Restart Radmin VPN if the connection is unstable.
 - Make sure Windows Firewall isn't blocking Radmin VPN traffic.
 
 ### 6. Mod Download Doesn't Work
 
-- Make sure the server webpage is accessible.
-- Try downloading the mod through `localhost:8080` on the host PC.
-- Check whether the browser or antivirus is blocking the download.
-- Ensure `dinput8.dll` is placed next to `PES2021.exe`.
-- Make sure the downloaded file came from the correct server.
+- Make sure your server webpage is accessible.
+- Try downloading the mod using `localhost:8080` on the host PC.
+- Check whether the browser is blocking the download.
+- Ensure `dinput8.dll` is placed next to `PES2021.exe`, not inside another folder.
 
-### 7. Unable to Connect With Opponent
+### 7. Admin Panel Says: "PES 2021 isn't on this computer (its data is needed to edit it)"
 
-If players can log in but cannot establish a match:
+Because the server runs inside Ubuntu WSL2, it searches Steam's `libraryfolders.vdf` for `PES2021.exe`, `Data/dt10_x64.cpk`, and `download/dt80_100E_x64.cpk` instead of scanning your Windows drives directly.
 
-- Make sure both players are searching for a match simultaneously.
-- Verify that both players have downloaded the latest mod from the host.
-- Check whether Windows Firewall is blocking direct connections.
-- Check the server's TURN relay configuration.
-- Review `pes2021-online.log` inside the game folder.
+To enable the **Game data** editor on Windows:
 
-### 8. The Match Ends Immediately After Kick-Off
+1. Open **Ubuntu** and create a symlink pointing the Linux Steam folder to your Windows PES 2021 installation folder (adjust `/mnt/g/Games/eFootball PES 2021` to match your actual Windows drive and game path):
 
-This can happen when players are using incompatible or outdated mod versions.
+   ```bash
+   mkdir -p ~/.local/share/Steam/steamapps/common
+   ln -s "/mnt/g/Games/eFootball PES 2021" "$HOME/.local/share/Steam/steamapps/common/eFootball PES 2021"
+   ```
 
-Try the following:
+2. Create a `libraryfolders.vdf` file so the server recognizes that Steam library path:
 
-1. Both players download the latest mod again.
-2. The host updates the server through the admin panel.
-3. Restart PES 2021.
-4. Try another match.
+   ```bash
+   cat << 'EOF' > ~/.local/share/Steam/steamapps/libraryfolders.vdf
+   "libraryfolders"
+   {
+   	"0"
+   	{
+   		"path"		"$HOME/.local/share/Steam"
+   	}
+   }
+   EOF
+   sed -i "s|\$HOME|$HOME|g" ~/.local/share/Steam/steamapps/libraryfolders.vdf
+   ```
 
-### 9. Admin Panel Says PES 2021 Isn't Installed
-
-Some administration features, particularly the Game Data editor and Live Update functionality, require access to PES 2021's game files on the server computer.
-
-When hosting inside WSL2, the server may not automatically discover a Windows Steam installation.
-
-Check that:
-
-- Your Windows PES 2021 installation is accessible from Ubuntu.
-- The correct Steam library is configured.
-- The game contains the required data files.
-
-For example, a Windows G: drive is accessible through:
-
-```text
-/mnt/g/
-```
-
-This is an advanced configuration. The exact Steam library setup depends on your installation location.
-
-Note that the Game Data editor is optional and is not required for ordinary online matches.
-
-### 10. Server Says a Port Is Already in Use
-
-Another application or server instance may already be using one of the required ports.
-
-Check for running server processes:
-
-```bash
-pgrep -a pes2021-server
-```
-
-Stop an existing server instance before attempting to start another.
+3. Open `http://localhost:8080/admin` → **Game data** and click **Try again**.
 
 ---
 
-## Security and Privacy
+## Credits & Acknowledgements
 
-A few important precautions when hosting your own server:
+Special thanks to the original creator and developer of the PES 2021 Online Server project.
 
-- Only share your customized `dinput8.dll` with people you trust.
-- Do not share your `identity.key` or complete server data directory.
-- Keep backups somewhere private.
-- Do not expose the admin panel to untrusted networks.
-- Use a private Radmin VPN network with trusted members.
-- Protect your Windows account and Ubuntu environment.
+**Original Creator:** [Mohamed Ali Rashad (Azrak)](https://github.com/AzrakHQ)
 
-The server stores player information, including player names, Steam IDs, match results, and IP addresses.
+**GitHub Username:** [@AzrakHQ](https://github.com/AzrakHQ)
 
-For more information, consult the original developer's documentation.
+**Original Project Repository:**  
+https://github.com/AzrakHQ/pes2021-online-server
 
----
+The original project provides the server software, installation script, and associated components used in this guide.
 
-## Credits and Acknowledgements
+This README is an independent installation and configuration guide explaining how to run the project on Windows 11 using WSL2 and Radmin VPN.
 
-### Original Creator and Developer
+All original source code, software, and contributions remain the property of their respective authors and contributors.
 
-Special thanks to **Mohamed Ali Rashad (Azrak)** for developing the original PES 2021 Online Server project.
-
-- **Creator:** [Mohamed Ali Rashad (Azrak)](https://github.com/AzrakHQ)
-- **GitHub:** [@AzrakHQ](https://github.com/AzrakHQ)
-- **Original Repository:** [pes2021-online-server](https://github.com/AzrakHQ/pes2021-online-server)
-- **License:** MIT
-
-### Additional Acknowledgements
-
-The original developer also acknowledges:
-
-- Nikow5's previous PES 2021 server research and development.
-- The MGSV / MGO3 server-emulator community for prior research and contributions.
-
-### About This Guide
-
-This guide is an independent Windows 11 installation and configuration walkthrough.
-
-The original server software, source code, installation scripts, and associated components belong to their respective authors.
-
-All credit for the original server implementation goes to its original creator and contributors.
-
-If you find this project useful, consider visiting the original repository, giving it a star, and supporting its developer.
-
----
-
-## Disclaimer
-
-This is an unofficial community guide.
-
-This project is a fan preservation effort and is not affiliated with, endorsed by, or sponsored by Konami.
-
-PES and eFootball are trademarks of Konami Digital Entertainment.
-
-No original game files are included with the server project. Each player must own their own legitimate copy of PES 2021.
-
----
-
-## Useful Links
-
-- [Original PES 2021 Online Server Repository](https://github.com/AzrakHQ/pes2021-online-server)
-- [Original Project Website](https://azrakhq.github.io/pes2021-online-server/)
-- [Technical Documentation](https://azrakhq.github.io/pes2021-online-server/protocol.html)
-- [How PES 2021 Online Works](https://azrakhq.github.io/pes2021-online-server/functions.html)
-- [Radmin VPN](https://www.radmin-vpn.com/)
-- [WSL2 Installation Guide](https://learn.microsoft.com/en-us/windows/wsl/install)
-
----
-
-**Guide:** Windows 11 + Ubuntu (WSL2) + Radmin VPN
-
-**Original Server Project:** AzrakHQ / PES 2021 Online Server
-
-**Original Project License:** MIT
